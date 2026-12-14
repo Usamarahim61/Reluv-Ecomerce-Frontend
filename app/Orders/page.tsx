@@ -16,6 +16,7 @@ import {
   Shield,
   ChevronDown,
   MessageCircle,
+  ExternalLink,
 } from "lucide-react";
 import Footer from "../components/Footer";
 import { useAuth } from "@/context/AuthContext";
@@ -377,6 +378,50 @@ function DisputeModal({ order, onClose, onSubmit }: DisputeModalProps) {
 }
 
 // â”€â”€ Dispute Status Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function resolveEvidenceUrl(rawUrl: unknown): string {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "";
+  const baseUrl = API_BASE_URL.replace(/\/+$/, "");
+  if (value.startsWith("/")) {
+    return `${baseUrl}${value}`;
+  }
+  if (value.startsWith("uploads/")) {
+    return `${baseUrl}/${value}`;
+  }
+  const localMatch = value.match(
+    /^https?:\/\/(?:localhost|127\.0\.0\.1|10\.0\.2\.2|0\.0\.0\.0)(?::\d+)?(\/.*)?$/i,
+  );
+  if (localMatch) {
+    return `${baseUrl}${localMatch[1] || ""}`;
+  }
+  return value;
+}
+
+function isPdfEvidenceUrl(url: string): boolean {
+  return /\.pdf(?:\?|#|$)/i.test(url);
+}
+
+function parseDisputeEvidenceUrls(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((u) => resolveEvidenceUrl(u)).filter(Boolean);
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((u) => resolveEvidenceUrl(u)).filter(Boolean);
+      }
+    } catch {}
+  }
+  return trimmed
+    .split(/[\n,]+/)
+    .map((s) => resolveEvidenceUrl(s))
+    .filter(Boolean);
+}
+
 interface DisputeStatusModalProps {
   order: any;
   dispute: any;
@@ -608,6 +653,42 @@ function DisputeStatusModal({
                 <p className="text-sm leading-relaxed text-[#555] italic">
                   "{dispute.details}"
                 </p>
+              </div>
+            )}
+            {evidenceUrls.length > 0 && (
+              <div className="rounded-2xl border border-[#f0ebe4] bg-[#fdfbf9] p-4">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#aaa]">
+                  Uploaded Evidence ({evidenceUrls.length})
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {evidenceUrls.map((url, idx) => {
+                    const isPdf = isPdfEvidenceUrl(url);
+                    return (
+                      <a
+                        key={`${url}-${idx}`}
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group block overflow-hidden rounded-xl border border-[#ece9e4] bg-white"
+                      >
+                        {isPdf ? (
+                          <div className="flex h-20 w-full flex-col items-center justify-center bg-[#fdfbf9] text-[#cb6f4d]">
+                            <FileText size={20} />
+                            <span className="mt-1 text-[10px] font-medium text-[#777]">
+                              PDF Document
+                            </span>
+                          </div>
+                        ) : (
+                          <img src={url} alt={`Evidence ${idx + 1}`} className="h-20 w-full object-cover" />
+                        )}
+                        <span className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold text-[#cb6f4d]">
+                          <span>{isPdf ? `PDF #${idx + 1}` : `Photo #${idx + 1}`}</span>
+                          <ExternalLink size={10} />
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
