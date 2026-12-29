@@ -21,7 +21,7 @@ import {
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
-import PickupPointModal from "../components/PickupPointModal";
+// import PickupPointModal from "../components/PickupPointModal"; // pickup disabled
 import PhoneField, { isValidThaiPhone } from "../components/PhoneField";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "../constants/api";
@@ -100,7 +100,7 @@ const CheckOutContent: React.FC = () => {
   const [savedAddress, setSavedAddress] = useState<ThaiAddress>(emptyThaiAddress);
   const [openAddressModal, setOpenAddressModal] = useState(false);
   const [openPickupModal, setOpenPickupModal] = useState(false);
-  const [deliveryMethod, setDeliveryMethod] = useState<"pickup" | "home">("pickup");
+  const [deliveryMethod, setDeliveryMethod] = useState<"pickup" | "home">("home");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [SameNumberForFutureOrders, setSameNumberForFutureOrders] = useState(false);
   const [pickupAddress, setPickupAddress] = useState("");
@@ -669,7 +669,7 @@ const CheckOutInner: React.FC<InnerProps> = ({
             <section>
               <h2 className="text-lg font-semibold mb-2">Delivery option</h2>
               <div className="space-y-3">
-                {/* Pickup */}
+                {/* Pickup — disabled, home delivery only
                 <label
                   className={`flex items-center justify-between p-4 bg-white border-2 rounded-sm cursor-pointer transition-all ${
                     deliveryMethod === "pickup"
@@ -695,6 +695,7 @@ const CheckOutInner: React.FC<InnerProps> = ({
                     className="w-5 h-5 accent-[#cb6f4d]"
                   />
                 </label>
+                */}
 
                 {/* Home */}
                 <label
@@ -733,6 +734,7 @@ const CheckOutInner: React.FC<InnerProps> = ({
 
             {/* Conditional Delivery Details */}
             <section className="mt-6 space-y-6">
+              {/* Pickup — disabled, home delivery only
               {deliveryMethod === "pickup" ? (
                 <div>
                   <h2 className="text-lg font-semibold mb-2">Delivery details</h2>
@@ -756,6 +758,8 @@ const CheckOutInner: React.FC<InnerProps> = ({
                   </div>
                 </div>
               ) : (
+              */}
+              {(
                 <div className="space-y-6">
                   {/* Courier picked by GoShip: cheapest for this route */}
                   <div>
@@ -920,6 +924,7 @@ const CheckOutInner: React.FC<InnerProps> = ({
       </div>
 
       {/* ── Modals ── */}
+      {/* Pickup — disabled, home delivery only
       <PickupPointModal
         isOpen={openPickupModal}
         onClose={() => setOpenPickupModal(false)}
@@ -928,6 +933,7 @@ const CheckOutInner: React.FC<InnerProps> = ({
           console.log("Pickup coords:", lat, lng);
         }}
       />
+      */}
 
       <AddressModal
         isOpen={openAddressModal}
