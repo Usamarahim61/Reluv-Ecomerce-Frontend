@@ -163,7 +163,7 @@ export default function BuyerOrderDetailModal({
   }, []);
 
   const orderNum = order?.id || order?.orderId || "—";
-  const orderStatus = mapToStandardOrderStatus(order?.orderStatus || order?.status);
+  const orderStatus = mapToStandardOrderStatus(order?.rawOrderStatus || order?.orderStatus || order?.status);
   const paymentStatus = mapToStandardPaymentStatus(order?.paymentStatus);
 
   // Delivery & deadline calculation:

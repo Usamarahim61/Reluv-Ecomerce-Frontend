@@ -17,6 +17,7 @@ import {
   ChevronDown,
   RotateCcw,
   MessageCircle,
+  Truck,
 } from "lucide-react";
 import Footer from "../components/Footer";
 import { useAuth } from "@/context/AuthContext";
@@ -51,6 +52,18 @@ type DisputeStatus =
   | "RESOLVED_RELEASE"
   | "REJECTED"
   | "CLOSED";
+
+// GoShip shipment statuses (order.shippingStatus), shown next to the tracking number.
+const SHIPPING_STATUS_LABELS: Record<string, string> = {
+  waiting: "Preparing to ship",
+  on_delivery: "In transit",
+  delivered: "Delivered",
+  on_return: "Returning to seller",
+  returned: "Returned to seller",
+  claimed: "Claim opened",
+  canceled: "Shipment cancelled",
+  closed: "Shipment closed",
+};
 
 const STATUS_STYLES: Record<
   Exclude<Status, "All">,
@@ -1289,23 +1302,31 @@ function OrdersInner() {
     }
   };
 
-  const handleConfirmOrder = async (orderId: any) => {
+  const handleConfirmOrder = async (order: any) => {
     if (!user?.id) return;
-    setConfirmingOrder(orderId);
+    const orderId = order?.documentId;
+    // Home delivery: confirming books the GoShip courier and returns the tracking number.
+    const ships = order?.deliveryMethod === "home";
+    setConfirmingOrder(order?.id);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/orders/${orderId}/update-status`, {
-        method: "PUT",
+      const res = await fetch(`${API_BASE_URL}/api/orders/${orderId}/${ships ? "create-shipment" : "update-status"}`, {
+        method: ships ? "POST" : "PUT",
         headers: getAuthHeaders(),
-        body: JSON.stringify({ orderStatus: "in progress" }),
+        body: JSON.stringify(ships ? {} : { orderStatus: "in progress" }),
       });
-      if (res.ok) {
-        setOrdersData((prev) =>
-          prev.map((o) => o.documentId === orderId ? { ...o, orderStatus: "in progress" } : o),
-        );
-        setOrdersRefreshVersion((version) => version + 1);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json?.error?.message || "Could not confirm the order. Please try again.");
+        return;
       }
+      const tracking = ships ? { trackingNumber: json?.data?.trackingNumber, trackingUrl: json?.data?.trackingUrl } : {};
+      setOrdersData((prev) =>
+        prev.map((o) => o.documentId === orderId ? { ...o, orderStatus: "in progress", ...tracking } : o),
+      );
+      setOrdersRefreshVersion((version) => version + 1);
     } catch (err) {
       console.error("Update failed:", err);
+      toast.error("Could not confirm the order. Please try again.");
     } finally {
       setConfirmingOrder(null);
     }
@@ -1503,6 +1524,9 @@ function OrdersInner() {
           deliveryMethod: order.deliveryMethod,
           address: order.address,
           phoneNumber: order.phoneNumber,
+          trackingNumber: order.trackingNumber,
+          trackingUrl: order.trackingUrl,
+          shippingStatus: order.shippingStatus,
           date: new Date(order.createdAt).toLocaleDateString("en-GB", {
             day: "numeric",
             month: "short",
@@ -2073,10 +2097,34 @@ function OrdersInner() {
                 </div>
               )}
 
+              {order.trackingNumber && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#555]">
+                  <Truck size={12} aria-hidden="true" />
+                  <span>
+                    Tracking: <span className="font-semibold text-[#333]">{order.trackingNumber}</span>
+                  </span>
+                  {SHIPPING_STATUS_LABELS[order.shippingStatus] && (
+                    <span className="rounded-full bg-[#f5f0eb] px-2 py-0.5 font-semibold text-[#7f4f35]">
+                      {SHIPPING_STATUS_LABELS[order.shippingStatus]}
+                    </span>
+                  )}
+                  {order.trackingUrl && (
+                    <a
+                      href={order.trackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#cb6f4d] underline hover:text-[#b85a38]"
+                    >
+                      Track parcel
+                    </a>
+                  )}
+                </div>
+              )}
+
               {isPlacedSold && (
                 <div className="flex flex-col sm:flex-row gap-3 mt-4">
                   <button
-                    onClick={() => handleConfirmOrder(order?.documentId)}
+                    onClick={() => handleConfirmOrder(order)}
                     disabled={confirmingOrder === order.id}
                     className="flex w-full sm:flex-1 items-center justify-center gap-2 rounded-full bg-[#cb6f4d] px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-[#b85a38] active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed shadow-sm shadow-[#cb6f4d]/20"
                   >
