@@ -10,6 +10,7 @@ import {
   Banknote,
   ShieldCheck,
   MessageSquare,
+  Truck,
 } from "lucide-react";
 import { Lock as LockIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -83,6 +84,13 @@ interface ProductData {
   currency: string;
 }
 
+// Cheapest GoShip courier for this seller -> buyer route (POST /api/orders/shipping-quote).
+interface ShippingQuote {
+  carrierName: string;
+  price: number;
+  deliveryTime: string | null;
+}
+
 // ── Outer wrapper: owns address/delivery state + creates the PaymentIntent ─────
 
 const CheckOutContent: React.FC = () => {
@@ -141,7 +149,11 @@ const CheckOutContent: React.FC = () => {
     shippingFee: Number(searchParams.get("shippingFee")) || 0,
   };
 
-  const shippingCost = deliveryMethod === "home" ? 16.25 : (data?.shippingFee ?? 0);
+  const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
+  const [shippingQuoteError, setShippingQuoteError] = useState<string | null>(null);
+
+  // Home delivery is priced by GoShip for the buyer's subdistrict; 0 until the quote arrives (ordering is blocked meanwhile).
+  const shippingCost = deliveryMethod === "home" ? (shippingQuote?.price ?? 0) : (data?.shippingFee ?? 0);
   const totalToPay = data.price + data.buyerProtectionFee + shippingCost;
 
   // Always holds the latest shipping cost so a queued re-sync never uses a stale value.
@@ -166,6 +178,43 @@ const CheckOutContent: React.FC = () => {
 
     fetchData();
   }, [user?.id]);
+
+  // ── Home-delivery price from GoShip ───────────────────────────────────────
+
+  const productId = searchParams.get("productId");
+  useEffect(() => {
+    if (deliveryMethod !== "home" || !user?.id) return;
+    setShippingQuote(null);
+    setShippingQuoteError(null);
+    if (!savedAddress.subdistrictCode) {
+      setShippingQuoteError("Add your full address, including subdistrict, to see the delivery price.");
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/orders/shipping-quote`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("jwt")}`,
+          },
+          body: JSON.stringify({ productId, subdistrictCode: savedAddress.subdistrictCode }),
+        });
+        if (!res.ok) throw new Error(await extractApiError(res, "Home delivery price is not available."));
+        const quote = (await res.json())?.data;
+        if (!cancelled) setShippingQuote(quote);
+      } catch (error) {
+        if (!cancelled) {
+          setShippingQuoteError(error instanceof Error ? error.message : "Home delivery price is not available.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [deliveryMethod, savedAddress.subdistrictCode, user?.id, productId]);
 
   // ── Create / update the PaymentIntent ────────────────────────────────────
   // First run creates the intent. Later runs (delivery method changed) update
@@ -249,9 +298,9 @@ const CheckOutContent: React.FC = () => {
     };
 
     syncPaymentIntent();
-    // Only re-sync when the amount-affecting delivery method changes.
+    // Only re-sync when the amount changes (delivery method switched or the GoShip quote arrived).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, deliveryMethod, retryKey]);
+  }, [user?.id, shippingCost, retryKey]);
 
   const elementsOptions = useMemo(
     () => ({
@@ -309,6 +358,8 @@ const CheckOutContent: React.FC = () => {
         data={data}
         totalToPay={totalToPay}
         shippingCost={shippingCost}
+        shippingQuote={shippingQuote}
+        shippingQuoteError={shippingQuoteError}
         deliveryMethod={deliveryMethod}
         setDeliveryMethod={setDeliveryMethod}
         savedAddress={savedAddress}
@@ -340,6 +391,8 @@ interface InnerProps {
   data: ProductData;
   totalToPay: number;
   shippingCost: number;
+  shippingQuote: ShippingQuote | null;
+  shippingQuoteError: string | null;
   deliveryMethod: "pickup" | "home";
   setDeliveryMethod: (m: "pickup" | "home") => void;
   savedAddress: ThaiAddress;
@@ -366,6 +419,8 @@ const CheckOutInner: React.FC<InnerProps> = ({
   data,
   totalToPay,
   shippingCost,
+  shippingQuote,
+  shippingQuoteError,
   deliveryMethod,
   setDeliveryMethod,
   savedAddress,
@@ -439,6 +494,11 @@ const CheckOutInner: React.FC<InnerProps> = ({
     const formattedAddress = formatThaiAddress(savedAddress);
     if (deliveryMethod === "home" && !formattedAddress) {
       toast.error("Your address is missing. Please update your address.", toastConfig);
+      return;
+    }
+
+    if (deliveryMethod === "home" && !shippingQuote) {
+      toast.error(shippingQuoteError || "The delivery price is still loading. Please wait a moment.", toastConfig);
       return;
     }
 
@@ -643,7 +703,15 @@ const CheckOutInner: React.FC<InnerProps> = ({
                     <Home className="text-gray-500" />
                     <div>
                       <p className="font-medium">Ship to home</p>
-                      <p className="text-gray-500 text-sm">thb 16.25</p>
+                      <p className="text-gray-500 text-sm">
+                        {shippingQuote
+                          ? `thb ${shippingQuote.price.toFixed(2)}`
+                          : deliveryMethod === "home" && shippingQuoteError
+                            ? "Unavailable"
+                            : deliveryMethod === "home"
+                              ? "Calculating..."
+                              : "Price shown after selecting"}
+                      </p>
                     </div>
                   </div>
                   <input
@@ -683,23 +751,31 @@ const CheckOutInner: React.FC<InnerProps> = ({
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {/* DHL Delivery Details */}
+                  {/* Courier picked by GoShip: cheapest for this route */}
                   <div>
                     <h2 className="text-lg font-semibold mb-2">Delivery details</h2>
-                    <div className="bg-white p-4 rounded-sm shadow-sm border border-gray-200">
-                      <div className="flex items-center gap-2 mb-1">
-                        <div className="bg-[#FFCC00] px-1 rounded-sm flex items-center">
-                          <span className="text-[10px] font-black text-red-600">DHL</span>
-                        </div>
-                        <span className="font-medium text-sm">DHL Express</span>
-                      </div>
-                      <p className="font-semibold text-sm">thb 16.25</p>
-                      <div className="flex items-center gap-2 mt-2 text-gray-500">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <p className="text-xs">Home delivery, 2 - 4 business days</p>
-                      </div>
+                    <div className="bg-white p-4 rounded-sm shadow-sm border border-gray-200" aria-live="polite">
+                      {shippingQuote ? (
+                        <>
+                          <div className="flex items-center gap-2 mb-1">
+                            <Truck size={16} className="text-[#cb6f4d]" aria-hidden="true" />
+                            <span className="font-medium text-sm">{shippingQuote.carrierName}</span>
+                          </div>
+                          <p className="font-semibold text-sm">thb {shippingQuote.price.toFixed(2)}</p>
+                          <div className="flex items-center gap-2 mt-2 text-gray-500">
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <p className="text-xs">
+                              Home delivery{shippingQuote.deliveryTime ? `, ${shippingQuote.deliveryTime}` : ""}
+                            </p>
+                          </div>
+                        </>
+                      ) : shippingQuoteError ? (
+                        <p className="text-sm text-red-600">{shippingQuoteError}</p>
+                      ) : (
+                        <p className="text-sm text-gray-500">Finding the best courier for your address...</p>
+                      )}
                     </div>
                   </div>
 
