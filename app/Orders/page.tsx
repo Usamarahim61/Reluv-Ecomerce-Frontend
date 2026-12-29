@@ -2001,10 +2001,7 @@ function OrdersInner() {
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-[#cb6f4d]">#{order.id}</span>
-                    <p className="truncate text-sm font-semibold text-[#1a1a1a] md:text-[15px]">{order.title}</p>
-                  </div>
+                  <p className="truncate text-sm font-semibold text-[#1a1a1a] md:text-[15px]">{order.title}</p>
                   {order.username && (
                     <p className="mt-0.5 text-xs text-[#bbb]">
                       {activeCategory === "Bought" ? "Seller" : "Buyer"}: @{order.username}

@@ -8,7 +8,7 @@ import {
 } from "@/services/auth-service";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 import ChangeEmailModal from "./ChangeEmailModal";
-import PhoneField from "../components/PhoneField";
+import PhoneField, { isValidThaiPhone } from "../components/PhoneField";
 import { toast } from "react-toastify";
 import { BACKEND_URL, NEXT_PUBLIC_GOOGLE_CLIENT_ID } from "@/constants";
 
@@ -150,8 +150,8 @@ export default function AccountSetting() {
     if (!formData.lastName.trim()) nextErrors.lastName = "Last name is required.";
     if (!formData.phoneNumber.trim()) {
       nextErrors.phoneNumber = "Phone number is required.";
-    } else if (!/^\+\d{7,15}$/.test(formData.phoneNumber)) {
-      nextErrors.phoneNumber = "Please enter a valid phone number.";
+    } else if (!isValidThaiPhone(formData.phoneNumber)) {
+      nextErrors.phoneNumber = "Please enter a valid Thai phone number, e.g. 81 234 5678.";
     }
     if (!formData.gender) nextErrors.gender = "Gender is required.";
     if (!birthDay || !birthMonth || !birthYear)

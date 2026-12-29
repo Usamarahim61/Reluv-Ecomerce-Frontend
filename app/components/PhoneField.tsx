@@ -9,6 +9,13 @@ const BRAND = "#cb6f4d";
 
 const getFlagUrl = (code: string) => `https://flagcdn.com/w40/${code.toLowerCase()}.png`;
 
+/** Same rule as the backend's GoShip check: a Thai number is 0 + 8-9 digits ("+66812345678" or "+660812345678"). */
+export function isValidThaiPhone(e164: string): boolean {
+  let digits = (e164 || "").trim().replace(/^\+66/, "").replace(/\D/g, "");
+  if (!digits.startsWith("0")) digits = `0${digits}`;
+  return /^0\d{8,9}$/.test(digits);
+}
+
 export interface PhoneFieldProps {
   value: string;
   onChange: (e164: string) => void;

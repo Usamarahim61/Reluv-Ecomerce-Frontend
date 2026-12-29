@@ -22,7 +22,7 @@ import {
   useElements,
 } from "@stripe/react-stripe-js";
 import PickupPointModal from "../components/PickupPointModal";
-import PhoneField from "../components/PhoneField";
+import PhoneField, { isValidThaiPhone } from "../components/PhoneField";
 import { useAuth } from "@/context/AuthContext";
 import { API_BASE_URL } from "../constants/api";
 import { toast, ToastContainer } from "react-toastify";
@@ -488,6 +488,12 @@ const CheckOutInner: React.FC<InnerProps> = ({
 
     if (deliveryMethod === "home" && !phoneNumber) {
       toast.error("Phone number is required for home delivery", toastConfig);
+      return;
+    }
+
+    // The courier rejects non-Thai numbers, which would block the seller from shipping after payment.
+    if (deliveryMethod === "home" && !isValidThaiPhone(phoneNumber)) {
+      toast.error("Please enter a valid Thai phone number for the courier, e.g. 81 234 5678.", toastConfig);
       return;
     }
 
